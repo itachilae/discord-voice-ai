@@ -70,6 +70,15 @@ export function trimHistory(messages: ChatMessage[]): ChatMessage[] {
   return trimmed;
 }
 
+async function geminiChat(system: string, messages: ChatMessage[]): Promise<string> {
+  const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const res = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/${config.gemini.model}:generateContent`, {
+    systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+    contents,
+  }, { headers: { 'x-goog-api-key': config.gemini.apiKey, 'Content-Type': 'application/json' } });
+  return (res.data.candidates?.[0]?.content?.parts ?? []).map((p: {text?:string}) => p.text ?? '').join('');
+}
+
 async function openaiChat(system: string, messages: ChatMessage[]): Promise<string> {
   const finalMessages = system ? [{ role: 'system', content: system }, ...messages] : messages;
   const res = await axios.post(
@@ -155,6 +164,7 @@ async function anthropicVision(system: string, prompt: string, imageUrl: string)
 
 export async function chat(system: string, messages: ChatMessage[]): Promise<string> {
   if (config.provider === 'anthropic') return anthropicChat(system, messages);
+  if (config.provider === 'gemini') return geminiChat(system, messages);
   return openaiChat(system, messages);
 }
 
@@ -224,12 +234,22 @@ async function anthropicChatStream(system: string, messages: ChatMessage[], onTe
 // Streams the reply, calling onText for each text delta, and returns the full text.
 export async function chatStream(system: string, messages: ChatMessage[], onText: (delta: string) => void, signal?: AbortSignal): Promise<string> {
   if (config.provider === 'anthropic') return anthropicChatStream(system, messages, onText, signal);
+  if (config.provider === 'gemini') { const answer = await geminiChat(system, messages); onText(answer); return answer; }
   return openaiChatStream(system, messages, onText, signal);
 }
 
 export async function vision(system: string, prompt: string, imageUrl: string): Promise<string> {
   if (config.provider === 'anthropic') return anthropicVision(system, prompt, imageUrl);
+  if (config.provider === 'gemini') {
+    const img = await axios.get(imageUrl, { responseType: 'arraybuffer' });
+    const mime = String(img.headers['content-type'] || 'image/jpeg').split(';')[0];
+    const res = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/${config.gemini.model}:generateContent`, {
+      systemInstruction: system ? { parts: [{ text: system }] } : undefined,
+      contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mime, data: Buffer.from(img.data).toString('base64') } }] }],
+    }, { headers: { 'x-goog-api-key': config.gemini.apiKey, 'Content-Type': 'application/json' } });
+    return (res.data.candidates?.[0]?.content?.parts ?? []).map((p: {text?:string}) => p.text ?? '').join('');
+  }
   return openaiVision(system, prompt, imageUrl);
 }
 
-export const activeModel = config.provider === 'anthropic' ? config.anthropic.model : config.openai.model;
+export const activeModel = config.provider === 'anthropic' ? config.anthropic.model : config.provider === 'gemini' ? config.gemini.model : config.openai.model;
