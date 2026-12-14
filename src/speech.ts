@@ -1,12 +1,9 @@
-// Speech-to-text and text-to-speech, always via OpenAI's hosted API.
-// Plain HTTP via axios, with the Authorization header the original code omitted.
-
+// Speech-to-text and text-to-speech through OpenAI or Groq.
 import axios from 'axios';
 import fs from 'fs';
 import FormData from 'form-data';
 import { config } from './config';
 
-// Include safe provider diagnostics (HTTP status + response body) without exposing credentials.
 function describeSpeechError(error: unknown): string {
   const err = error as { message?: string; response?: { status?: number; data?: unknown } };
   const status = err.response?.status;
@@ -15,18 +12,13 @@ function describeSpeechError(error: unknown): string {
   return `Speech API${status ? ` HTTP ${status}` : ''}: ${detail || err.message || 'request failed'}`;
 }
 
-// transcribe(filePath) -> text (Whisper)
 export async function transcribe(filePath: string): Promise<string> {
   const form = new FormData();
   form.append('model', config.speech.sttModel);
   form.append('file', fs.createReadStream(filePath));
-
   try {
     const res = await axios.post(`${config.openai.baseUrl}/audio/transcriptions`, form, {
-      headers: {
-        ...form.getHeaders(),
-        Authorization: `Bearer ${config.openai.apiKey}`,
-      },
+      headers: { ...form.getHeaders(), Authorization: `Bearer ${config.openai.apiKey}` },
     });
     return res.data.text;
   } catch (error) {
@@ -34,23 +26,16 @@ export async function transcribe(filePath: string): Promise<string> {
   }
 }
 
-// synthesize(text) -> mp3 Buffer (OpenAI TTS)
 export async function synthesize(text: string): Promise<Buffer> {
   try {
+    const groq = config.provider === 'groq';
     const res = await axios.post(
       `${config.openai.baseUrl}/audio/speech`,
+      groq
+        ? { model: config.speech.ttsModel, input: text, voice: config.speech.ttsVoice, response_format: 'wav' }
+        : { model: config.speech.ttsModel, input: text, voice: config.speech.ttsVoice, response_format: 'mp3', speed: 1.0 },
       {
-        model: config.speech.ttsModel,
-        input: text,
-        voice: config.speech.ttsVoice,
-        response_format: 'mp3',
-        speed: 1.0,
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${config.openai.apiKey}`,
-          'Content-Type': 'application/json',
-        },
+        headers: { Authorization: `Bearer ${config.openai.apiKey}`, 'Content-Type': 'application/json' },
         responseType: 'arraybuffer',
       },
     );
