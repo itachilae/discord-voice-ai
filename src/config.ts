@@ -4,7 +4,7 @@
 
 import 'dotenv/config';
 
-export type Provider = 'openai' | 'anthropic';
+export type Provider = 'openai' | 'anthropic' | 'groq';
 
 const DEFAULT_SYSTEM_PROMPT =
   'You are a helpful, friendly assistant. If you do not know the answer, just say so.';
@@ -52,9 +52,9 @@ export const config = {
   },
   provider: str('LLM_PROVIDER', 'openai').toLowerCase() as Provider,
   openai: {
-    apiKey: process.env.OPENAI_API_KEY ?? '',
-    baseUrl: str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
-    model: str('OPENAI_MODEL', 'gpt-4o-mini'),
+    apiKey: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? (process.env.GROQ_API_KEY ?? '') : (process.env.OPENAI_API_KEY ?? ''),
+    baseUrl: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? 'https://api.groq.com/openai/v1' : str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    model: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_MODEL', 'llama-3.3-70b-versatile') : str('OPENAI_MODEL', 'gpt-4o-mini'),
   },
   anthropic: {
     apiKey: process.env.ANTHROPIC_API_KEY ?? '',
@@ -64,9 +64,9 @@ export const config = {
     maxTokens: int('ANTHROPIC_MAX_TOKENS', 1024),
   },
   speech: {
-    sttModel: str('STT_MODEL', 'whisper-1'),
-    ttsModel: str('TTS_MODEL', 'tts-1'),
-    ttsVoice: str('TTS_VOICE', 'alloy'),
+    sttModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_STT_MODEL', 'whisper-large-v3-turbo') : str('STT_MODEL', 'whisper-1'),
+    ttsModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_MODEL', 'playai-tts') : str('TTS_MODEL', 'tts-1'),
+    ttsVoice: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_VOICE', 'Fritz-PlayAI') : str('TTS_VOICE', 'alloy'),
   },
   triggers: list('BOT_TRIGGERS', 'Assistant,Bot'),
   stopWords: list('STOP_WORDS', 'stop'),
@@ -102,10 +102,10 @@ export function validateConfig(): void {
   }
 }
 
-// Voice always needs OpenAI for STT/TTS; warn (don't crash) if the key is absent.
+// Voice uses the selected provider for STT/TTS; warn if the key is absent.
 export function speechConfigWarning(): string | null {
   if (!config.openai.apiKey) {
-    return 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
+    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
   }
   return null;
 }
