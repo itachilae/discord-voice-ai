@@ -2,6 +2,7 @@ import {
   Client,
   GatewayIntentBits,
   Events,
+  ChannelType,
   GuildMember,
   Message,
   VoiceBasedChannel,
@@ -87,7 +88,66 @@ client.once(Events.ClientReady, async (readyClient) => {
   }
 
   logToConsole(`Logged in as ${readyClient.user.tag}!`, 'info', 1);
+  await autoJoinConfiguredChannel();
 });
+
+// Auto-join the configured server voice channel after startup.
+async function autoJoinConfiguredChannel(): Promise<void> {
+  const targetName = process.env.AUTO_JOIN_CHANNEL?.trim();
+  const targetGuildId = process.env.AUTO_JOIN_GUILD_ID?.trim();
+  if (!targetName) {
+    logToConsole('AUTO_JOIN_CHANNEL is not set; waiting for /join.', 'info', 1);
+    return;
+  }
+
+  const matches: { guild: any; channel: any }[] = [];
+  for (const guild of client.guilds.cache.values()) {
+    if (targetGuildId && guild.id !== targetGuildId) continue;
+    try { await guild.channels.fetch(); } catch (error) {
+      logToConsole(`Could not load channels for server ${guild.name}: ${(error as Error).message}`, 'warn', 1);
+      continue;
+    }
+    const channel = guild.channels.cache.find((item) => item?.name === targetName && item.type === ChannelType.GuildVoice);
+    if (channel) matches.push({ guild, channel });
+  }
+
+  if (matches.length !== 1) {
+    logToConsole(matches.length === 0
+      ? `Auto-join channel "${targetName}" was not found. Check the channel name and bot permissions.`
+      : `More than one voice channel is named "${targetName}". Set AUTO_JOIN_GUILD_ID to select the server.`, 'warn', 1);
+    return;
+  }
+
+  const { guild, channel } = matches[0];
+  try {
+    connection = joinVoiceChannel({
+      channelId: channel.id,
+      guildId: guild.id,
+      adapterCreator: guild.voiceAdapterCreator,
+      selfDeaf: false,
+    });
+    const conn = connection;
+    conn.on(VoiceConnectionStatus.Disconnected, async () => {
+      try {
+        await Promise.race([
+          entersState(conn, VoiceConnectionStatus.Signalling, 5_000),
+          entersState(conn, VoiceConnectionStatus.Connecting, 5_000),
+        ]);
+      } catch {
+        logToConsole('Voice connection lost; destroying connection.', 'warn', 1);
+        try { conn.destroy(); } catch { /* ignore */ }
+        if (connection === conn) connection = null;
+      }
+    });
+    await entersState(conn, VoiceConnectionStatus.Ready, 20_000);
+    logToConsole(`Auto-joined voice channel "${channel.name}" in "${guild.name}".`, 'info', 1);
+    handleRecording(conn, channel);
+  } catch (error) {
+    logToConsole(`Auto-join failed: ${(error as Error).message}`, 'error', 1);
+    try { connection?.destroy(); } catch { /* ignore */ }
+    connection = null;
+  }
+}
 
 // ---- Slash commands ----
 client.on(Events.InteractionCreate, async (interaction) => {
