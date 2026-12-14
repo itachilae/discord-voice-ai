@@ -107,7 +107,11 @@ async function autoJoinConfiguredChannel(): Promise<void> {
       logToConsole(`Could not load channels for server ${guild.name}: ${(error as Error).message}`, 'warn', 1);
       continue;
     }
-    const channel = guild.channels.cache.find((item) => item?.name === targetName && item.type === ChannelType.GuildVoice);
+    const normalizedTarget = targetName.toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
+    const channel = guild.channels.cache.find((item) =>
+      item?.type === ChannelType.GuildVoice &&
+      item.name.toLocaleLowerCase().replace(/[^a-z0-9]/g, '') === normalizedTarget
+    );
     if (channel) matches.push({ guild, channel });
   }
 
