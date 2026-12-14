@@ -4,7 +4,7 @@
 
 import 'dotenv/config';
 
-export type Provider = 'openai' | 'anthropic' | 'groq';
+export type Provider = 'openai' | 'anthropic' | 'groq' | 'gemini';
 
 const DEFAULT_SYSTEM_PROMPT =
   'You are a helpful, friendly assistant. If you do not know the answer, just say so.';
@@ -56,6 +56,7 @@ export const config = {
     baseUrl: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? 'https://api.groq.com/openai/v1' : str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
     model: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_MODEL', 'llama-3.3-70b-versatile') : str('OPENAI_MODEL', 'gpt-4o-mini'),
   },
+  gemini: { apiKey: process.env.GEMINI_API_KEY ?? '', model: str('GEMINI_MODEL', 'gemini-3.8-flash'), ttsModel: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-lite-tts'), voice: str('GEMINI_TTS_VOICE', 'Kore') },
   anthropic: {
     apiKey: process.env.ANTHROPIC_API_KEY ?? '',
     baseUrl: str('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
@@ -94,6 +95,9 @@ export function validateConfig(): void {
   if (missing.length) {
     throw new Error(`Missing required config: ${missing.join(', ')}. Copy .env.example to .env and fill it in.`);
   }
+  if (config.provider === 'gemini' && !config.gemini.apiKey) {
+    throw new Error('LLM_PROVIDER=gemini but GEMINI_API_KEY is not set.');
+  }
   if (config.provider === 'anthropic' && !config.anthropic.apiKey) {
     throw new Error('LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is not set.');
   }
@@ -105,7 +109,7 @@ export function validateConfig(): void {
 // Voice uses the selected provider for STT/TTS; warn if the key is absent.
 export function speechConfigWarning(): string | null {
   if (!config.openai.apiKey) {
-    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
+    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : config.provider === 'gemini' ? 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
   }
   return null;
 }
