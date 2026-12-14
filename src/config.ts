@@ -101,6 +101,9 @@ export function validateConfig(): void {
   if (config.provider === 'anthropic' && !config.anthropic.apiKey) {
     throw new Error('LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is not set.');
   }
+  if (config.provider === 'groq' && !config.openai.apiKey) {
+    throw new Error('LLM_PROVIDER=groq but GROQ_API_KEY is not set.');
+  }
   if (config.provider === 'openai' && !config.openai.apiKey) {
     throw new Error('LLM_PROVIDER=openai but OPENAI_API_KEY is not set.');
   }
@@ -108,8 +111,9 @@ export function validateConfig(): void {
 
 // Voice uses the selected provider for STT/TTS; warn if the key is absent.
 export function speechConfigWarning(): string | null {
+  if (config.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.';
   if (!config.openai.apiKey) {
-    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : config.provider === 'gemini' ? 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
+    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
   }
   return null;
 }
