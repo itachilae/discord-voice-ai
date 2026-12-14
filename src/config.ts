@@ -1,6 +1,6 @@
 // Central configuration. Every setting has a sensible default, so the only
 // values that MUST appear in .env are the Discord credentials and the API key
-// for the selected provider.
+// for the selected provider(s).
 
 import 'dotenv/config';
 
@@ -45,16 +45,19 @@ function list(name: string, fallback: string): string[] {
   return str(name, fallback).split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+const selectedProvider = str('LLM_PROVIDER', 'openai').toLowerCase() as Provider;
+const selectedSpeechProvider = str('SPEECH_PROVIDER', str('LLM_PROVIDER', 'openai')).toLowerCase() as Provider;
+
 export const config = {
   discord: {
     token: process.env.DISCORD_TOKEN ?? '',
     appId: process.env.DISCORD_ID ?? '',
   },
-  provider: str('LLM_PROVIDER', 'openai').toLowerCase() as Provider,
+  provider: selectedProvider,
   openai: {
-    apiKey: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? (process.env.GROQ_API_KEY ?? '') : (process.env.OPENAI_API_KEY ?? ''),
-    baseUrl: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? 'https://api.groq.com/openai/v1' : str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
-    model: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_MODEL', 'llama-3.3-70b-versatile') : str('OPENAI_MODEL', 'gpt-4o-mini'),
+    apiKey: selectedProvider === 'groq' ? (process.env.GROQ_API_KEY ?? '') : (process.env.OPENAI_API_KEY ?? ''),
+    baseUrl: selectedProvider === 'groq' ? 'https://api.groq.com/openai/v1' : str('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    model: selectedProvider === 'groq' ? str('GROQ_MODEL', 'llama-3.3-70b-versatile') : str('OPENAI_MODEL', 'gpt-4o-mini'),
   },
   gemini: { apiKey: process.env.GEMINI_API_KEY ?? '', model: str('GEMINI_MODEL', 'gemini-3.8-flash'), ttsModel: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-lite-tts'), voice: str('GEMINI_TTS_VOICE', 'Kore') },
   anthropic: {
@@ -65,6 +68,7 @@ export const config = {
     maxTokens: int('ANTHROPIC_MAX_TOKENS', 1024),
   },
   speech: {
+    provider: selectedSpeechProvider,
     sttModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_STT_MODEL', 'whisper-large-v3-turbo') : str('STT_MODEL', 'whisper-1'),
     ttsModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_MODEL', 'playai-tts') : str('TTS_MODEL', 'tts-1'),
     ttsVoice: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_VOICE', 'Fritz-PlayAI') : str('TTS_VOICE', 'alloy'),
@@ -107,13 +111,21 @@ export function validateConfig(): void {
   if (config.provider === 'openai' && !config.openai.apiKey) {
     throw new Error('LLM_PROVIDER=openai but OPENAI_API_KEY is not set.');
   }
+  if (config.speech.provider === 'gemini' && !config.gemini.apiKey) {
+    throw new Error('SPEECH_PROVIDER=gemini but GEMINI_API_KEY is not set.');
+  }
+  if (config.speech.provider === 'groq' && !process.env.GROQ_API_KEY) {
+    throw new Error('SPEECH_PROVIDER=groq but GROQ_API_KEY is not set.');
+  }
+  if (config.speech.provider === 'anthropic') {
+    throw new Error('Anthropic speech recognition and speech synthesis are not supported by this bot.');
+  }
 }
 
-// Voice uses the selected provider for STT/TTS; warn if the key is absent.
+// Voice uses SPEECH_PROVIDER independently from LLM_PROVIDER.
 export function speechConfigWarning(): string | null {
-  if (config.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.';
-  if (!config.openai.apiKey) {
-    return config.provider === 'groq' ? 'GROQ_API_KEY is not set, so voice transcription and speech will fail.' : 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
-  }
+  if (config.speech.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.';
+  if (config.speech.provider === 'groq') return process.env.GROQ_API_KEY ? null : 'GROQ_API_KEY is not set, so voice transcription and speech will fail.';
+  if (!config.openai.apiKey) return 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
   return null;
 }
