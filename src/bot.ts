@@ -164,6 +164,19 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const { commandName, options } = interaction;
 
   switch (commandName) {
+    case 'askjarvis': {
+      const prompt = options.getString('message', true).trim();
+      await interaction.deferReply();
+      try {
+        const answer = await llm.chat(buildSystemPrompt('text'), [{ role: 'user', content: prompt }]);
+        const safeAnswer = answer.trim() || 'I could not generate a response.';
+        await interaction.editReply(safeAnswer.length > 1900 ? safeAnswer.slice(0, 1897) + '...' : safeAnswer);
+      } catch (error) {
+        logToConsole(`/askjarvis failed: ${(error as Error).message}`, 'error', 1);
+        await interaction.editReply('JARVIS could not reach the AI provider. Check the configured AI API key and try again.');
+      }
+      break;
+    }
     case 'join': {
       if (connection) {
         await interaction.reply({ content: 'I am already in a voice channel. Please use `/leave` first.', ephemeral: true });
