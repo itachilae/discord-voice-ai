@@ -23,6 +23,11 @@ const commands = [
   { name: 'reset', description: 'Reset voice chat history' },
   { name: 'leave', description: 'Leave the voice channel' },
   { name: 'help', description: 'Display help message' },
+  {
+    name: 'askjarvis',
+    description: 'Ask JARVIS a question in text',
+    options: [{ type: 3, name: 'message', description: 'What do you want to ask?', required: true }],
+  },
 ];
 
 export async function registerCommands(): Promise<void> {
