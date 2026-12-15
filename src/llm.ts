@@ -172,20 +172,28 @@ async function jarvisWebsiteChat(messages: ChatMessage[], signal?: AbortSignal):
     `${message.role === "assistant" ? "JARVIS" : "User"}: ${message.content}`
   ).join("\\n");
   const question = context.slice(-1900);
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ question }),
-    signal: signal ?? AbortSignal.timeout(45000),
-  });
-  const payload = await response.json().catch(() => null) as { reply?: string; error?: string } | null;
-  if (!response.ok || !payload?.reply) {
-    throw new Error(payload?.error || `JARVIS website returned HTTP ${response.status}`);
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ question }),
+      // Keep voice responsive if the website AI service is unavailable.
+      signal: signal ?? AbortSignal.timeout(8000),
+    });
+    const payload = await response.json().catch(() => null) as { reply?: string; error?: string } | null;
+    if (!response.ok || !payload?.reply) {
+      console.warn(`JARVIS website AI unavailable (HTTP ${response.status}); falling back to configured LLM provider.`);
+      return null;
+    }
+    return payload.reply.trim();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown website AI error";
+    console.warn(`JARVIS website AI request failed; falling back to configured LLM provider: ${message}`);
+    return null;
   }
-  return payload.reply.trim();
 }
 
 export async function chat(system: string, messages: ChatMessage[]): Promise<string> {
