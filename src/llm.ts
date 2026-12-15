@@ -162,7 +162,35 @@ async function anthropicVision(system: string, prompt: string, imageUrl: string)
   return textBlock ? textBlock.text : '';
 }
 
+
+async function jarvisWebsiteChat(messages: ChatMessage[], signal?: AbortSignal): Promise<string | null> {
+  const endpoint = process.env.JARVIS_API_URL?.trim();
+  const secret = process.env.JARVIS_BOT_SECRET;
+  if (!endpoint || !secret) return null;
+
+  const context = messages.slice(-6).map((message) =>
+    `${message.role === "assistant" ? "JARVIS" : "User"}: ${message.content}`
+  ).join("\\n");
+  const question = context.slice(-1900);
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${secret}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ question }),
+    signal: signal ?? AbortSignal.timeout(45000),
+  });
+  const payload = await response.json().catch(() => null) as { reply?: string; error?: string } | null;
+  if (!response.ok || !payload?.reply) {
+    throw new Error(payload?.error || `JARVIS website returned HTTP ${response.status}`);
+  }
+  return payload.reply.trim();
+}
+
 export async function chat(system: string, messages: ChatMessage[]): Promise<string> {
+  const websiteReply = await jarvisWebsiteChat(messages);
+  if (websiteReply !== null) return websiteReply;
   if (config.provider === 'anthropic') return anthropicChat(system, messages);
   if (config.provider === 'gemini') return geminiChat(system, messages);
   return openaiChat(system, messages);
@@ -233,6 +261,8 @@ async function anthropicChatStream(system: string, messages: ChatMessage[], onTe
 
 // Streams the reply, calling onText for each text delta, and returns the full text.
 export async function chatStream(system: string, messages: ChatMessage[], onText: (delta: string) => void, signal?: AbortSignal): Promise<string> {
+  const websiteReply = await jarvisWebsiteChat(messages, signal);
+  if (websiteReply !== null) { onText(websiteReply); return websiteReply; }
   if (config.provider === 'anthropic') return anthropicChatStream(system, messages, onText, signal);
   if (config.provider === 'gemini') { const answer = await geminiChat(system, messages); onText(answer); return answer; }
   return openaiChatStream(system, messages, onText, signal);
