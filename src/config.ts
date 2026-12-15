@@ -9,8 +9,6 @@ export type Provider = 'openai' | 'anthropic' | 'groq' | 'gemini';
 const DEFAULT_SYSTEM_PROMPT =
   'You are a helpful, friendly assistant. If you do not know the answer, just say so.';
 
-// Mode-specific style, appended to the base prompt automatically so the user
-// only ever maintains one personality line.
 const VOICE_STYLE =
   ' Your reply is read aloud by a text-to-speech engine, so it MUST be plain spoken '
   + 'text only. NEVER use Markdown or symbols of any kind: no asterisks, no bold or '
@@ -69,11 +67,12 @@ export const config = {
   },
   speech: {
     provider: selectedSpeechProvider,
-    sttModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_STT_MODEL', 'whisper-large-v3-turbo') : str('STT_MODEL', 'whisper-1'),
-    ttsModel: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_MODEL', 'playai-tts') : str('TTS_MODEL', 'tts-1'),
-    ttsVoice: str('LLM_PROVIDER', 'openai').toLowerCase() === 'groq' ? str('GROQ_TTS_VOICE', 'Fritz-PlayAI') : str('TTS_VOICE', 'alloy'),
+    ttsProvider: str('TTS_PROVIDER', 'api').toLowerCase(),
+    sttModel: selectedSpeechProvider === 'groq' ? str('GROQ_STT_MODEL', 'whisper-large-v3-turbo') : str('STT_MODEL', 'whisper-1'),
+    ttsModel: selectedSpeechProvider === 'groq' ? str('GROQ_TTS_MODEL', 'canopylabs/orpheus-v1-english') : str('TTS_MODEL', 'tts-1'),
+    ttsVoice: selectedSpeechProvider === 'groq' ? str('GROQ_TTS_VOICE', 'hannah') : str('TTS_VOICE', 'alloy'),
   },
-  triggers: list('BOT_TRIGGERS', 'Assistant,Bot'),
+  triggers: list('BOT_TRIGGERS', 'Jarvis,Assistant,Bot'),
   stopWords: list('STOP_WORDS', 'stop'),
   waitTime: int('WAIT_TIME', 1500),
   memoryTrimAt: int('MEMORY_TRIM_AT', 50),
@@ -83,7 +82,6 @@ export const config = {
   systemPrompt: str('SYSTEM_PROMPT', DEFAULT_SYSTEM_PROMPT),
 };
 
-// Build the full system prompt for a mode by appending that mode's style.
 export function buildSystemPrompt(mode: 'voice' | 'voiceFree' | 'text'): string {
   const base = config.systemPrompt;
   if (mode === 'text') return base + TEXT_STYLE;
@@ -91,7 +89,6 @@ export function buildSystemPrompt(mode: 'voice' | 'voiceFree' | 'text'): string 
   return base + VOICE_STYLE;
 }
 
-// Throws if the essentials are missing. Called once at startup.
 export function validateConfig(): void {
   const missing: string[] = [];
   if (!config.discord.token) missing.push('DISCORD_TOKEN');
@@ -118,14 +115,13 @@ export function validateConfig(): void {
     throw new Error('SPEECH_PROVIDER=groq but GROQ_API_KEY is not set.');
   }
   if (config.speech.provider === 'anthropic') {
-    throw new Error('Anthropic speech recognition and speech synthesis are not supported by this bot.');
+    throw new Error('Anthropic speech recognition is not supported by this bot.');
   }
 }
 
-// Voice uses SPEECH_PROVIDER independently from LLM_PROVIDER.
 export function speechConfigWarning(): string | null {
-  if (config.speech.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription and speech will fail.';
-  if (config.speech.provider === 'groq') return process.env.GROQ_API_KEY ? null : 'GROQ_API_KEY is not set, so voice transcription and speech will fail.';
-  if (!config.openai.apiKey) return 'OPENAI_API_KEY is not set, so voice transcription and speech will fail.';
+  if (config.speech.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription will fail.';
+  if (config.speech.provider === 'groq') return process.env.GROQ_API_KEY ? null : 'GROQ_API_KEY is not set, so voice transcription will fail.';
+  if (!config.openai.apiKey) return 'OPENAI_API_KEY is not set, so voice transcription will fail.';
   return null;
 }
