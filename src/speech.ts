@@ -1,8 +1,17 @@
-// Speech-to-text and text-to-speech through OpenAI, Groq, or Gemini.
+// Speech-to-text and text-to-speech. STT uses the selected API provider;
+// local TTS uses eSpeak NG and FFmpeg so speaking does not incur TTS API charges.
 import axios from 'axios';
 import fs from 'fs';
 import FormData from 'form-data';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+import os from 'os';
+import path from 'path';
+import { randomUUID } from 'crypto';
+import ffmpegPath from 'ffmpeg-static';
 import { config } from './config';
+
+const execFileAsync = promisify(execFile);
 
 function describeSpeechError(error: unknown): string {
   const err = error as { message?: string; response?: { status?: number; data?: unknown } };
@@ -13,7 +22,7 @@ function describeSpeechError(error: unknown): string {
 }
 
 export async function transcribe(filePath: string): Promise<string> {
-  if (config.provider === 'gemini') {
+  if (config.speech.provider === 'gemini') {
     try {
       const audio = fs.readFileSync(filePath);
       const res = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/${config.gemini.model}:generateContent`, {
@@ -26,8 +35,10 @@ export async function transcribe(filePath: string): Promise<string> {
   form.append('model', config.speech.sttModel);
   form.append('file', fs.createReadStream(filePath));
   try {
-    const res = await axios.post(`${config.openai.baseUrl}/audio/transcriptions`, form, {
-      headers: { ...form.getHeaders(), Authorization: `Bearer ${config.openai.apiKey}` },
+    const baseUrl = config.speech.provider === 'groq' ? 'https://api.groq.com/openai/v1' : config.openai.baseUrl;
+    const apiKey = config.speech.provider === 'groq' ? (process.env.GROQ_API_KEY ?? '') : config.openai.apiKey;
+    const res = await axios.post(`${baseUrl}/audio/transcriptions`, form, {
+      headers: { ...form.getHeaders(), Authorization: `Bearer ${apiKey}` },
     });
     return res.data.text;
   } catch (error) {
@@ -35,25 +46,41 @@ export async function transcribe(filePath: string): Promise<string> {
   }
 }
 
-export async function synthesize(text: string): Promise<Buffer> {
+async function synthesizeLocal(text: string): Promise<Buffer> {
+  if (!ffmpegPath) throw new Error('FFmpeg is unavailable for local speech playback.');
+  const id = randomUUID();
+  const wavPath = path.join(os.tmpdir(), `jarvis-${id}.wav`);
+  const mp3Path = path.join(os.tmpdir(), `jarvis-${id}.mp3`);
   try {
-    if (config.provider === 'gemini') {
+    await execFileAsync('espeak-ng', ['-v', 'en-us+m3', '-s', '165', '-w', wavPath, text], { timeout: 30000 });
+    await execFileAsync(ffmpegPath, ['-y', '-i', wavPath, '-vn', '-codec:a', 'libmp3lame', '-b:a', '96k', mp3Path], { timeout: 30000 });
+    return fs.readFileSync(mp3Path);
+  } finally {
+    try { fs.unlinkSync(wavPath); } catch { /* ignore */ }
+    try { fs.unlinkSync(mp3Path); } catch { /* ignore */ }
+  }
+}
+
+export async function synthesize(text: string): Promise<Buffer> {
+  if (config.speech.ttsProvider === 'local') return synthesizeLocal(text);
+  try {
+    if (config.speech.provider === 'gemini') {
       const res = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/${config.gemini.ttsModel}:generateContent`, {
-        contents: [{ parts: [{ text }] }],
+        contents: [{ parts: [{ text }] },
+        ],
         generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: config.gemini.voice } } } },
       }, { headers: { 'x-goog-api-key': config.gemini.apiKey, 'Content-Type': 'application/json' } });
       const audio = res.data.candidates?.[0]?.content?.parts?.find((p: {inlineData?:{data?:string}}) => p.inlineData?.data)?.inlineData?.data;
       if (!audio) throw new Error('Gemini returned no audio data.');
       return Buffer.from(audio, 'base64');
     }
-    const groq = config.provider === 'groq';
+    const baseUrl = config.speech.provider === 'groq' ? 'https://api.groq.com/openai/v1' : config.openai.baseUrl;
+    const apiKey = config.speech.provider === 'groq' ? (process.env.GROQ_API_KEY ?? '') : config.openai.apiKey;
     const res = await axios.post(
-      `${config.openai.baseUrl}/audio/speech`,
-      groq
-        ? { model: config.speech.ttsModel, input: text, voice: config.speech.ttsVoice, response_format: 'wav' }
-        : { model: config.speech.ttsModel, input: text, voice: config.speech.ttsVoice, response_format: 'mp3', speed: 1.0 },
+      `${baseUrl}/audio/speech`,
+      { model: config.speech.ttsModel, input: text, voice: config.speech.ttsVoice, response_format: 'mp3', speed: 1.0 },
       {
-        headers: { Authorization: `Bearer ${config.openai.apiKey}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         responseType: 'arraybuffer',
       },
     );
