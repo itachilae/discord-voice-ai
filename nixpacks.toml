@@ -1,2 +1,2 @@
 [phases.setup]
-nixPkgs = ["espeak-ng"]
+nixPkgs = ["nodejs_24", "espeak-ng"]
