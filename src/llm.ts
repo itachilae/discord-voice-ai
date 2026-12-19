@@ -7,7 +7,7 @@
 // user/assistant turns only. The two providers' request/response shapes are
 // hidden behind chat() and vision().
 
-import axios from 'axios';
+import axios, { AxiosRequestConfig } from 'axios';
 import { Readable } from 'stream';
 import { config } from './config';
 
@@ -98,7 +98,7 @@ async function openaiChat(system: string, messages: ChatMessage[]): Promise<stri
   return res.data.choices[0].message.content;
 }
 
-async function postWithProviderError(url: string, body: unknown, options: object, provider: string) {
+async function postWithProviderError(url: string, body: unknown, options: AxiosRequestConfig, provider: string) {
   try {
     return await axios.post(url, body, options);
   } catch (error) {
