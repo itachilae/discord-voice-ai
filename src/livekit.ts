@@ -15,7 +15,7 @@ function json(res: ServerResponse, status: number, body: Record<string, unknown>
 }
 
 function authorized(req: IncomingMessage): boolean {
-  const expected = process.env.JARVIS_WEB_TOKEN;
+  const expected = process.env.JARVIS_WEB_TOKEN || process.env.JARVIS_BOT_SECRET;
   const supplied = req.headers.authorization?.startsWith('Bearer ')
     ? req.headers.authorization.slice(7)
     : '';
@@ -48,7 +48,7 @@ export function startLiveKitTokenServer(): void {
     if (req.method === 'GET' && req.url === '/healthz') {
       json(res, 200, { ok: true, livekitConfigured: Boolean(
         process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY &&
-        process.env.LIVEKIT_API_SECRET && process.env.JARVIS_WEB_TOKEN,
+        process.env.LIVEKIT_API_SECRET && (process.env.JARVIS_WEB_TOKEN || process.env.JARVIS_BOT_SECRET),
       ) });
       return;
     }
