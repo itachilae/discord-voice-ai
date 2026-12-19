@@ -46,6 +46,7 @@ let currentAbort: AbortController | null = null;
 let allowwithouttrigger = false;
 let allowwithoutbip = false;
 let currentlythinking = false;
+const activeRecordingUsers = new Set<string>();
 
 const client = new Client({
   intents: [
@@ -354,6 +355,7 @@ client.on(Events.VoiceStateUpdate, (oldState, newState) => {
 
 // ---- Voice recording ----
 function subscribeToUser(conn: VoiceConnection, userID: string) {
+  activeRecordingUsers.add(userID);
   const filePath = `./recordings/${userID}.pcm`;
   const writeStream = fs.createWriteStream(filePath);
   const listenStream = conn.receiver.subscribe(userID, {
@@ -371,7 +373,9 @@ function subscribeToUser(conn: VoiceConnection, userID: string) {
   };
   listenStream.on('error', (error: Error) => stopRecording('stream', error));
   opusDecoder.on('error', (error: Error) => stopRecording('decoder', error));
+  writeStream.on('finish', () => activeRecordingUsers.delete(userID));
   writeStream.on('error', (error: Error) => {
+    activeRecordingUsers.delete(userID);
     logToConsole(`Recording write error for ${userID}: ${error.message}`, 'warn', 1);
     listenStream.destroy();
     opusDecoder.destroy();
@@ -392,6 +396,7 @@ function handleRecording(conn: VoiceConnection, channel: VoiceBasedChannel): voi
 }
 
 function handleRecordingForUser(userID: string, conn: VoiceConnection, channel: VoiceBasedChannel): void {
+  if (activeRecordingUsers.has(userID)) return;
   const { filePath, writeStream } = subscribeToUser(conn, userID);
   writeStream.on('finish', () => {
     logToConsole(`> Audio recorded for ${userID}`, 'info', 2);
