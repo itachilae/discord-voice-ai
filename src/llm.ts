@@ -158,7 +158,7 @@ async function openaiVision(system: string, prompt: string, imageUrl: string): P
 }
 
 async function anthropicVision(system: string, prompt: string, imageUrl: string): Promise<string> {
-  const res = await axios.post(
+  const res = await postWithProviderError(
     `${config.anthropic.baseUrl}/v1/messages`,
     {
       model: config.anthropic.model,
