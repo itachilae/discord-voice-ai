@@ -58,5 +58,19 @@ All settings live in `.env`, documented in `.env.example`. Only the Discord cred
 - `npm run build`: type check and compile to `dist/`.
 - `npm test`: run the unit tests.
 
+## LiveKit website connection
+
+This service can mint short-lived LiveKit room tokens for the JARVIS website backend. It does not replace or change Discord's native voice connection.
+
+Add these variables to the Railway service:
+- `LIVEKIT_URL`: the LiveKit server URL (usually starts with `wss://`).
+- `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`: server-side LiveKit credentials.
+- `JARVIS_WEB_TOKEN`: a long random shared secret used only by the website backend and this Railway service.
+- Optional: `JARVIS_LIVEKIT_ROOM` (defaults to `jarvis-main`) and `LIVEKIT_TOKEN_PORT` (defaults to Railway's `PORT`).
+
+The authenticated endpoint is `POST /api/livekit/token` with a JSON body such as `{"identity":"website-user-123"}` and an `Authorization: Bearer <JARVIS_WEB_TOKEN>` header. It returns a short-lived participant token, the server URL, room name, and identity. The website backend must proxy this request; never put `JARVIS_WEB_TOKEN` or `LIVEKIT_API_SECRET` in browser code. The endpoint also exposes `GET /healthz` without credentials, but never returns secret values.
+
+This is the server-side token foundation only. The website still needs a LiveKit client and a LiveKit AI participant/agent connected to the existing JARVIS conversation service before browser voice can talk to JARVIS end-to-end.
+
 ## Acknowledgements
 Inspired by [Eidenz/Discord-VC-LLM](https://github.com/Eidenz/Discord-VC-LLM). Thanks to Eidenz for the original project.
