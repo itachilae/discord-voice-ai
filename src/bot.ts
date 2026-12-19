@@ -360,6 +360,22 @@ function subscribeToUser(conn: VoiceConnection, userID: string) {
     end: { behavior: EndBehaviorType.AfterSilence, duration: config.waitTime },
   });
   const opusDecoder = new prism.opus.Decoder({ frameSize: 960, channels: 1, rate: 48000 });
+  // A malformed/decryption-failed packet must end this recording, not crash the bot.
+  const stopRecording = (source: string, error: Error) => {
+    logToConsole(`Voice receive ${source} error for ${userID}: ${error.message}`, 'warn', 1);
+    listenStream.unpipe(opusDecoder);
+    opusDecoder.unpipe(writeStream);
+    listenStream.destroy();
+    opusDecoder.destroy();
+    writeStream.end();
+  };
+  listenStream.on('error', (error: Error) => stopRecording('stream', error));
+  opusDecoder.on('error', (error: Error) => stopRecording('decoder', error));
+  writeStream.on('error', (error: Error) => {
+    logToConsole(`Recording write error for ${userID}: ${error.message}`, 'warn', 1);
+    listenStream.destroy();
+    opusDecoder.destroy();
+  });
   listenStream.pipe(opusDecoder).pipe(writeStream);
   return { filePath, writeStream };
 }
