@@ -31,10 +31,19 @@ function anthropicHeaders() {
   };
 }
 
+function describeProviderError(provider: string, error: unknown): string {
+  const err = error as { message?: string; response?: { status?: number; data?: unknown } };
+  const body = err.response?.data;
+  const detail = typeof body === 'string' ? body : body ? JSON.stringify(body) : '';
+  return `${provider}${err.response?.status ? ` HTTP ${err.response.status}` : ''}: ${detail || err.message || 'request failed'}`;
+}
+
 // Anthropic requires messages to start with a user turn and alternate roles.
 // Drop leading assistant turns and merge consecutive same-role turns.
 export function normalizeForAnthropic(messages: ChatMessage[]): ChatMessage[] {
-  const clean = messages.filter((m) => m.role === 'user' || m.role === 'assistant');
+  const clean = messages.filter((m) =>
+    (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0
+  );
   while (clean.length && clean[0].role === 'assistant') clean.shift();
 
   const merged: ChatMessage[] = [];
@@ -89,8 +98,17 @@ async function openaiChat(system: string, messages: ChatMessage[]): Promise<stri
   return res.data.choices[0].message.content;
 }
 
+async function postWithProviderError(url: string, body: unknown, options: object, provider: string) {
+  try {
+    return await axios.post(url, body, options);
+  } catch (error) {
+    throw new Error(describeProviderError(provider, error));
+  }
+}
+
 async function anthropicChat(system: string, messages: ChatMessage[]): Promise<string> {
   const normalized = normalizeForAnthropic(messages);
+  if (!normalized.length) throw new Error('Anthropic request has no non-empty user messages.');
 
   // Prompt caching: mark the system prompt and the last message as cache
   // breakpoints so the repeated system + conversation-history prefix is billed
@@ -105,7 +123,7 @@ async function anthropicChat(system: string, messages: ChatMessage[]): Promise<s
     };
   });
 
-  const res = await axios.post(
+  const res = await postWithProviderError(
     `${config.anthropic.baseUrl}/v1/messages`,
     {
       model: config.anthropic.model,
@@ -185,13 +203,12 @@ async function jarvisWebsiteChat(messages: ChatMessage[], signal?: AbortSignal):
     });
     const payload = await response.json().catch(() => null) as { reply?: string; error?: string } | null;
     if (!response.ok || !payload?.reply) {
-      console.warn(`JARVIS website AI unavailable (HTTP ${response.status}); falling back to configured LLM provider.`);
+      console.warn(`JARVIS website AI unavailable (HTTP ${response.status}): ${JSON.stringify(payload)}; falling back to configured LLM provider.`);
       return null;
     }
     return payload.reply.trim();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "unknown website AI error";
-    console.warn(`JARVIS website AI request failed; falling back to configured LLM provider: ${message}`);
+    console.warn(`JARVIS website AI request failed; falling back to configured LLM provider: ${describeProviderError('JARVIS website AI', error)}`);
     return null;
   }
 }
@@ -239,6 +256,7 @@ async function openaiChatStream(system: string, messages: ChatMessage[], onText:
 
 async function anthropicChatStream(system: string, messages: ChatMessage[], onText: (delta: string) => void, signal?: AbortSignal): Promise<string> {
   const normalized = normalizeForAnthropic(messages);
+  if (!normalized.length) throw new Error('Anthropic stream request has no non-empty user messages.');
   const cachedMessages = normalized.map((m, i) => (i !== normalized.length - 1 ? m : {
     role: m.role,
     content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }],
