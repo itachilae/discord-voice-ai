@@ -386,7 +386,7 @@ function subscribeToUser(conn: VoiceConnection, userID: string) {
 
 function handleRecording(conn: VoiceConnection, channel: VoiceBasedChannel): void {
   channel.members.forEach((member: GuildMember) => {
-    if (member.user.bot) return;
+    if (member.user.bot || activeRecordingUsers.has(member.user.id)) return;
     const { filePath, writeStream } = subscribeToUser(conn, member.user.id);
     writeStream.on('finish', () => {
       logToConsole(`> Audio recorded for ${member.user.username}`, 'info', 2);
