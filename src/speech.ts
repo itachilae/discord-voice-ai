@@ -31,19 +31,28 @@ export async function transcribe(filePath: string): Promise<string> {
       return (res.data.candidates?.[0]?.content?.parts ?? []).map((p: {text?:string}) => p.text ?? '').join('').trim();
     } catch (error) { throw new Error(describeSpeechError(error)); }
   }
-  const form = new FormData();
-  form.append('model', config.speech.sttModel);
-  form.append('file', fs.createReadStream(filePath));
-  try {
-    const baseUrl = config.speech.provider === 'groq' ? 'https://api.groq.com/openai/v1' : config.openai.baseUrl;
-    const apiKey = config.speech.provider === 'groq' ? (process.env.GROQ_API_KEY ?? '') : config.openai.apiKey;
-    const res = await axios.post(`${baseUrl}/audio/transcriptions`, form, {
-      headers: { ...form.getHeaders(), Authorization: `Bearer ${apiKey}` },
-    });
-    return res.data.text;
-  } catch (error) {
-    throw new Error(describeSpeechError(error));
+  const baseUrl = config.speech.provider === 'groq' ? 'https://api.groq.com/openai/v1' : config.openai.baseUrl;
+  const apiKey = config.speech.provider === 'groq' ? (process.env.GROQ_API_KEY ?? '') : config.openai.apiKey;
+  // One request per recording, with at most one delayed retry for a 429.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const form = new FormData();
+    form.append('model', config.speech.sttModel);
+    form.append('file', fs.createReadStream(filePath));
+    try {
+      const res = await axios.post(`${baseUrl}/audio/transcriptions`, form, {
+        headers: { ...form.getHeaders(), Authorization: `Bearer ${apiKey}` },
+      });
+      return res.data.text;
+    } catch (error) {
+      const status = (error as { response?: { status?: number } }).response?.status;
+      if (status === 429 && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        continue;
+      }
+      throw new Error(describeSpeechError(error));
+    }
   }
+  throw new Error('Speech transcription retry limit reached.');
 }
 
 async function synthesizeLocal(text: string): Promise<Buffer> {
