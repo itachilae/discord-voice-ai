@@ -29,6 +29,7 @@ import { ChatMessage } from './llm';
 import * as speech from './speech';
 import { registerCommands } from './registerCommands';
 import { splitMessage, chunkForSpeech, extractSentences, stripFormatting } from './text';
+import { startLiveKitTokenServer } from './livekit';
 
 if (ffmpegPath) ffmpeg.setFfmpegPath(ffmpegPath);
 
@@ -792,4 +793,5 @@ process.on('unhandledRejection', (reason) => {
   logToConsole(`Unhandled promise rejection: ${reason}`, 'error', 1);
 });
 
+startLiveKitTokenServer();
 client.login(config.discord.token);
