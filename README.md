@@ -65,7 +65,7 @@ This service can mint short-lived LiveKit room tokens for the JARVIS website bac
 Add these variables to the Railway service:
 - `LIVEKIT_URL`: the LiveKit server URL (usually starts with `wss://`).
 - `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`: server-side LiveKit credentials.
-- `JARVIS_WEB_TOKEN`: a long random shared secret used only by the website backend and this Railway service.
+- `JARVIS_WEB_TOKEN`: an optional long random shared secret; if omitted, the existing `JARVIS_BOT_SECRET` is used for the website backend and this Railway service.
 - Optional: `JARVIS_LIVEKIT_ROOM` (defaults to `jarvis-main`) and `LIVEKIT_TOKEN_PORT` (defaults to Railway's `PORT`).
 
 The authenticated endpoint is `POST /api/livekit/token` with a JSON body such as `{"identity":"website-user-123"}` and an `Authorization: Bearer <JARVIS_WEB_TOKEN>` header. It returns a short-lived participant token, the server URL, room name, and identity. The website backend must proxy this request; never put `JARVIS_WEB_TOKEN` or `LIVEKIT_API_SECRET` in browser code. The endpoint also exposes `GET /healthz` without credentials, but never returns secret values.
