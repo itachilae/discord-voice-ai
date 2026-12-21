@@ -46,6 +46,10 @@ function list(name: string, fallback: string): string[] {
 const selectedProvider = str('LLM_PROVIDER', 'openai').toLowerCase() as Provider;
 const selectedSpeechProvider = str('SPEECH_PROVIDER', str('LLM_PROVIDER', 'openai')).toLowerCase() as Provider;
 
+// Accept the exact Railway variable shown in the user's dashboard ("FISH AUDIO"),
+// plus conventional names for local development and future deployments.
+const fishAudioApiKey = process.env['FISH AUDIO'] ?? process.env.FISH_AUDIO ?? process.env.FISH_API_KEY ?? '';
+
 export const config = {
   discord: {
     token: process.env.DISCORD_TOKEN ?? '',
@@ -58,6 +62,11 @@ export const config = {
     model: selectedProvider === 'groq' ? str('GROQ_MODEL', 'llama-3.3-70b-versatile') : str('OPENAI_MODEL', 'gpt-4o-mini'),
   },
   gemini: { apiKey: process.env.GEMINI_API_KEY ?? '', model: str('GEMINI_MODEL', 'gemini-3.8-flash'), ttsModel: str('GEMINI_TTS_MODEL', 'gemini-3.8-flash-lite-tts'), voice: str('GEMINI_TTS_VOICE', 'Kore') },
+  fishAudio: {
+    apiKey: fishAudioApiKey,
+    model: str('FISH_AUDIO_MODEL', 's3-pro-free'),
+    referenceId: str('FISH_AUDIO_VOICE_ID', str('FISH_AUDIO_REFERENCE_ID', '')),
+  },
   anthropic: {
     apiKey: process.env.ANTHROPIC_API_KEY ?? '',
     baseUrl: str('ANTHROPIC_BASE_URL', 'https://api.anthropic.com'),
@@ -117,9 +126,15 @@ export function validateConfig(): void {
   if (config.speech.provider === 'anthropic') {
     throw new Error('Anthropic speech recognition is not supported by this bot.');
   }
+  if (config.speech.ttsProvider === 'fish-audio' && !config.fishAudio.apiKey) {
+    throw new Error('TTS_PROVIDER=fish-audio but the FISH AUDIO API key is not set.');
+  }
 }
 
 export function speechConfigWarning(): string | null {
+  if (config.speech.ttsProvider === 'fish-audio' && !config.fishAudio.apiKey) {
+    return 'FISH AUDIO API key is not set, so Fish Audio speech synthesis will fail.';
+  }
   if (config.speech.provider === 'gemini') return config.gemini.apiKey ? null : 'GEMINI_API_KEY is not set, so voice transcription will fail.';
   if (config.speech.provider === 'groq') return process.env.GROQ_API_KEY ? null : 'GROQ_API_KEY is not set, so voice transcription will fail.';
   if (!config.openai.apiKey) return 'OPENAI_API_KEY is not set, so voice transcription will fail.';
