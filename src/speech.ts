@@ -1,5 +1,5 @@
 // Speech-to-text and text-to-speech. STT uses the selected API provider;
-// local TTS uses eSpeak NG and FFmpeg so speaking does not incur TTS API charges.
+// TTS can use Fish Audio, the selected API provider, or local eSpeak NG.
 import axios from 'axios';
 import fs from 'fs';
 import FormData from 'form-data';
@@ -70,9 +70,31 @@ async function synthesizeLocal(text: string): Promise<Buffer> {
   }
 }
 
+async function synthesizeFishAudio(text: string): Promise<Buffer> {
+  const apiKey = config.fishAudio.apiKey;
+  if (!apiKey) throw new Error('Fish Audio API key is missing. Set the Railway variable named FISH AUDIO.');
+  const body: { text: string; format: string; reference_id?: string } = { text, format: 'mp3' };
+  if (config.fishAudio.referenceId) body.reference_id = config.fishAudio.referenceId;
+  const res = await axios.post('https://api.fish.audio/v1/tts', body, {
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      model: config.fishAudio.model,
+    },
+    responseType: 'arraybuffer',
+    timeout: 60000,
+  });
+  const audio = Buffer.from(res.data);
+  if (!audio.length) throw new Error('Fish Audio returned an empty audio response.');
+  return audio;
+}
+
 export async function synthesize(text: string): Promise<Buffer> {
   if (config.speech.ttsProvider === 'local') return synthesizeLocal(text);
   try {
+    if (config.speech.ttsProvider === 'fish-audio') {
+      return await synthesizeFishAudio(text);
+    }
     if (config.speech.provider === 'gemini') {
       const res = await axios.post(`https://generativelanguage.googleapis.com/v1beta/models/${config.gemini.ttsModel}:generateContent`, {
         contents: [{ parts: [{ text }] },
